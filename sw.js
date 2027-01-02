@@ -1,4 +1,4 @@
-const CACHE_NAME = 'generation-tree-v5';
+const CACHE_NAME = 'generation-tree-v6';
 const APP_ASSETS = [
   './',
   './index.html',
