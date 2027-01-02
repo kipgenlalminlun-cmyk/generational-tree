@@ -39,6 +39,7 @@
     }
 
     .person-card {
+      touch-action: none;
       position: absolute;
       width: 164px;
       height: 48px;
@@ -1550,499 +1551,146 @@
     }
     function fitView() {
       const vp = document.getElementById('treeViewport');
-      const rect = vp.getBoundingClientRect();
-      if (rect.width === 0 || rect.height === 0 || Object.keys(layoutPositions).length === 0) return;
-      let minX = 0, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-      for (const pos of Object.values(layoutPositions)) {
-        maxX = Math.max(maxX, pos.x + CARD_W + 36);
-        minY = Math.min(minY, pos.y - 36);
-        maxY = Math.max(maxY, pos.y + CARD_H + 40);
-      }
-      const contentW = Math.max(maxX - minX, 260);
-      const contentH = Math.max(maxY - minY, 200);
-      state.zoom = Math.max(0.2, Math.min(1.1, Math.min((rect.width - 32) / contentW, (rect.height - 80) / contentH)));
-      state.panX = (rect.width - contentW * state.zoom) / 2 - minX * state.zoom;
-      state.panY = (rect.height - contentH * state.zoom) / 2 - minY * state.zoom - 6;
-      applyTransform();
-    }
-    function centerOnPerson(id) {
-      const pos = layoutPositions[id];
-      if (!pos) return;
-      const rect = document.getElementById('treeViewport').getBoundingClientRect();
-      state.panX = rect.width / 2 - (pos.x + CARD_W / 2) * state.zoom;
-      state.panY = rect.height / 2 - (pos.y + CARD_H / 2) * state.zoom;
-      applyTransform();
-    }
 
-    // Modals
-    function openAddModal(placement = 'child', mode = 'direct') {
-      const isRootFirst = state.people.length === 0;
-      const anchor = getPerson(state.selectedId) || state.people[0] || null;
-      if (!isRootFirst && !anchor) return;
-      pendingAddAnchorId = isRootFirst ? '__ROOT__' : anchor.id;
-      addModalMode = mode;
-      pendingAddPhoto = null;
-      document.getElementById('addPhotoInput').value = '';
-      document.getElementById('addPhotoPreview').innerHTML = '<i data-lucide="user" class="w-4 h-4"></i>';
-      document.getElementById('clearAddPhotoBtn').classList.add('hidden');
-      document.getElementById('addPlacementSelect').parentElement.classList.toggle('hidden', isRootFirst);
-      document.getElementById('addPlacementSelect').value = placement;
-      document.getElementById('addNameInput').value = '';
-      document.getElementById('addModalTitle').textContent = isRootFirst ? 'Add First Name' : (mode === 'suggest' ? 'Suggest a Name' : 'Add Name');
-      document.getElementById('addModalSubtitle').textContent = isRootFirst ? 'Starting root of your generation tree' : `Connected to ${anchor.name}`;
-      document.getElementById('addSubmitBtn').textContent = mode === 'suggest' ? 'Submit Suggestion' : 'Add Name';
-      document.getElementById('addModal').classList.remove('hidden');
-      if (window.lucide) lucide.createIcons();
-      setTimeout(() => document.getElementById('addNameInput').focus(), 40);
-    }
-    function closeAddModal() { document.getElementById('addModal').classList.add('hidden'); pendingAddAnchorId = null; }
-
-    function openAuthModal(tab = 'signin') {
-      document.getElementById('signInError').classList.add('hidden');
-      document.getElementById('signUpError').classList.add('hidden');
-      const isFirstSetup = state.metaLoaded && !state.adminUid;
-      document.getElementById('authTabsWrap').classList.toggle('hidden', isFirstSetup);
-      document.getElementById('firstAdminBanner').classList.toggle('hidden', !isFirstSetup);
-      document.getElementById('viewerRoleNote').classList.toggle('hidden', isFirstSetup);
-      document.getElementById('authModalTitle').textContent = isFirstSetup ? 'Create Admin Account' : 'Account Access';
-      document.getElementById('authModalSubtitle').textContent = isFirstSetup ? 'Set your private Admin login for this tree' : 'Sign in to manage or contribute';
-      document.getElementById('signUpSubmitBtn').textContent = isFirstSetup ? 'Create Admin Account' : 'Create Account';
-      switchAuthTab(isFirstSetup ? 'signup' : tab);
-      document.getElementById('authModal').classList.remove('hidden');
-      if (window.lucide) lucide.createIcons();
-    }
-    function closeAuthModal() { document.getElementById('authModal').classList.add('hidden'); }
-    function switchAuthTab(tab) {
-      const isSignIn = tab === 'signin';
-      document.getElementById('signInForm').classList.toggle('hidden', !isSignIn);
-      document.getElementById('signUpForm').classList.toggle('hidden', isSignIn);
-      document.getElementById('tabSignIn').className = isSignIn ? 'py-1.5 rounded-md bg-white text-stone-900 shadow-sm transition' : 'py-1.5 rounded-md text-stone-600 hover:text-stone-900 transition';
-      document.getElementById('tabSignUp').className = !isSignIn ? 'py-1.5 rounded-md bg-white text-stone-900 shadow-sm transition' : 'py-1.5 rounded-md text-stone-600 hover:text-stone-900 transition';
-    }
-
-    // Events
-    function initEvents() {
-      const viewTreeBtn = document.getElementById('viewTreeBtn');
-      const viewListBtn = document.getElementById('viewListBtn');
-      viewTreeBtn.addEventListener('click', () => {
-        state.view = 'tree';
-        document.getElementById('treeViewport').classList.remove('hidden');
-        document.getElementById('listView').classList.add('hidden');
-        viewTreeBtn.classList.add('bg-white', 'text-stone-900', 'shadow-sm'); viewTreeBtn.classList.remove('text-stone-600');
-        viewListBtn.classList.remove('bg-white', 'text-stone-900', 'shadow-sm'); viewListBtn.classList.add('text-stone-600');
-        setTimeout(fitView, 20);
-      });
-      viewListBtn.addEventListener('click', () => {
-        state.view = 'list';
-        document.getElementById('treeViewport').classList.add('hidden');
-        document.getElementById('listView').classList.remove('hidden');
-        viewListBtn.classList.add('bg-white', 'text-stone-900', 'shadow-sm'); viewListBtn.classList.remove('text-stone-600');
-        viewTreeBtn.classList.remove('bg-white', 'text-stone-900', 'shadow-sm'); viewTreeBtn.classList.add('text-stone-600');
-      });
-
-      document.getElementById('authBtn').addEventListener('click', () => {
-        if (state.currentUser) {
-          if (getRole() === 'admin') { renderAdminModal(); document.getElementById('adminModal').classList.remove('hidden'); }
-          else openConfirm('Sign Out?', `Signed in as ${state.currentUser.name} (Viewer).`, async () => { await signOut(auth); showToast('Signed out.'); });
-        } else openAuthModal('signin');
-      });
-      document.getElementById('inspectorSignInBtn').addEventListener('click', () => openAuthModal('signin'));
-      document.getElementById('emptyAddFirstBtn').addEventListener('click', () => openAddModal('child', 'direct'));
-      document.getElementById('emptySetupBtn').addEventListener('click', () => openAuthModal('signin'));
-      document.getElementById('closeAuthModalBtn').addEventListener('click', closeAuthModal);
-      document.getElementById('tabSignIn').addEventListener('click', () => switchAuthTab('signin'));
-      document.getElementById('tabSignUp').addEventListener('click', () => switchAuthTab('signup'));
-      document.getElementById('authModal').addEventListener('click', (e) => { if (e.target.id === 'authModal') closeAuthModal(); });
-
-      document.querySelectorAll('[data-toggle-pw]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const inp = document.getElementById(btn.getAttribute('data-toggle-pw'));
-          if (inp) inp.type = inp.type === 'password' ? 'text' : 'password';
-        });
-      });
-
-      document.getElementById('signInForm').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const email = document.getElementById('signInEmail').value.trim();
-        const pw = document.getElementById('signInPassword').value;
-        const errEl = document.getElementById('signInError');
-        const btn = document.getElementById('signInSubmitBtn');
-        errEl.classList.add('hidden');
-        btn.disabled = true; btn.textContent = 'Signing in…';
-        try {
-          await signInWithEmailAndPassword(auth, email, pw);
-          e.target.reset();
-          closeAuthModal();
-          showToast('Signed in!', 'success');
-        } catch (err) {
-          errEl.textContent = friendlyAuthError(err);
-          errEl.classList.remove('hidden');
-        } finally {
-          btn.disabled = false; btn.textContent = 'Sign In';
-        }
-      });
-
-      document.getElementById('signUpForm').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const name = document.getElementById('signUpName').value.trim();
-        const email = document.getElementById('signUpEmail').value.trim();
-        const pw = document.getElementById('signUpPassword').value;
-        const confirmPw = document.getElementById('signUpConfirm').value;
-        const errEl = document.getElementById('signUpError');
-        const btn = document.getElementById('signUpSubmitBtn');
-        errEl.classList.add('hidden');
-        if (pw !== confirmPw) { errEl.textContent = 'Passwords do not match.'; errEl.classList.remove('hidden'); return; }
-        btn.disabled = true; btn.textContent = 'Creating account…';
-        try {
-          const isFirstAdmin = !state.adminUid;
-          const cred = await createUserWithEmailAndPassword(auth, email, pw);
-          await updateProfile(cred.user, { displayName: name });
-          const role = isFirstAdmin ? 'admin' : 'viewer';
-          if (isFirstAdmin) {
-            await setDoc(doc(db, 'meta', 'app'), { rootId: state.rootId || null, adminUid: cred.user.uid }, { merge: true });
-          }
-          await setDoc(doc(db, 'users', cred.user.uid), { name, email: email.toLowerCase(), role });
-          state.currentUser = { uid: cred.user.uid, name, email: email.toLowerCase(), role };
-          syncAdminListeners();
-          e.target.reset();
-          closeAuthModal();
-          renderAll();
-          showToast(isFirstAdmin ? `Admin account created! Welcome, ${name}.` : `Welcome, ${name}! Signed in as Viewer.`, 'success');
-        } catch (err) {
-          errEl.textContent = friendlyAuthError(err);
-          errEl.classList.remove('hidden');
-        } finally {
-          btn.disabled = false;
-          btn.textContent = !state.adminUid ? 'Create Admin Account' : 'Create Account';
-        }
-      });
-
-      document.getElementById('adminAccessBtn').addEventListener('click', () => { renderAdminModal(); document.getElementById('adminModal').classList.remove('hidden'); });
-      document.getElementById('closeAdminModalBtn').addEventListener('click', () => document.getElementById('adminModal').classList.add('hidden'));
-      document.getElementById('adminModal').addEventListener('click', (e) => { if (e.target.id === 'adminModal') document.getElementById('adminModal').classList.add('hidden'); });
-
-      const menuBtn = document.getElementById('menuBtn');
-      const menuDropdown = document.getElementById('menuDropdown');
-      menuBtn.addEventListener('click', (e) => { e.stopPropagation(); menuDropdown.classList.toggle('hidden'); });
-      document.addEventListener('click', () => menuDropdown.classList.add('hidden'));
-
-      document.getElementById('menuExpandAll').addEventListener('click', () => { state.collapsedIds = []; saveCollapsed(); renderAll(); fitView(); });
-      document.getElementById('menuCollapseDeep').addEventListener('click', () => {
-        state.collapsedIds = state.people.filter(p => layoutPositions[p.id]?.gen >= 1 && getChildrenOf(p.id).length > 0).map(p => p.id);
-        saveCollapsed(); renderAll(); fitView();
-      });
-
-      document.getElementById('menuExportJson').addEventListener('click', () => {
-        const blob = new Blob([JSON.stringify({ people: state.people, rootId: state.rootId }, null, 2)], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a'); a.href = url; a.download = 'generation-tree.json';
-        document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
-        showToast('Exported generation-tree.json', 'success');
-      });
-
-      document.getElementById('importJsonInput').addEventListener('change', (e) => {
-        if (getRole() !== 'admin') return;
-        const file = e.target.files[0]; if (!file) return;
-        const reader = new FileReader();
-        reader.onload = async () => {
-          try {
-            const parsed = JSON.parse(reader.result);
-            if (!Array.isArray(parsed.people) || parsed.people.length === 0) throw new Error('Invalid');
-            const batch = writeBatch(db);
-            for (const old of state.people) batch.delete(doc(db, 'people', old.id));
-            for (const p of parsed.people) {
-              const np = normalizePerson(p.id, p);
-              batch.set(doc(db, 'people', np.id), { name: np.name, parentIds: np.parentIds, partnerIds: np.partnerIds, siblingIds: np.siblingIds, notes: np.notes, photo: np.photo });
-            }
-            batch.set(doc(db, 'meta', 'app'), { rootId: parsed.rootId || parsed.people[0].id }, { merge: true });
-            await batch.commit();
-            showToast('Backup imported to cloud!', 'success');
-            setTimeout(fitView, 300);
-          } catch (err) { showToast(friendlyAuthError(err), 'error'); }
-        };
-        reader.readAsText(file); e.target.value = '';
-      });
-
-      document.getElementById('menuPrint').addEventListener('click', () => window.print());
-      document.getElementById('menuStartFresh').addEventListener('click', () => {
-        openConfirm('Clear All Names?', 'This will delete all names from the shared cloud tree.', () => { clearAllPeopleCloud().catch(err => showToast(friendlyAuthError(err), 'error')); });
-      });
-      document.getElementById('menuSignOut').addEventListener('click', async () => { await signOut(auth); showToast('Signed out.'); });
-
-      const handleSearch = (val) => {
-        state.search = val;
-        document.getElementById('clearSearchBtn').classList.toggle('hidden', !val);
-        renderAll();
-        if (val.trim() && state.view === 'tree') {
-          const hit = state.people.find(p => p.name.toLowerCase().includes(val.trim().toLowerCase()));
-          if (hit) {
-            let changed = false;
-            for (const cId of [...state.collapsedIds]) {
-              if (getDescendantIds(cId).has(hit.id)) { state.collapsedIds = state.collapsedIds.filter(x => x !== cId); changed = true; }
-            }
-            if (changed) { saveCollapsed(); renderAll(); }
-            centerOnPerson(hit.id);
-          }
-        }
-      };
-      document.getElementById('searchInput').addEventListener('input', (e) => handleSearch(e.target.value));
-      document.getElementById('mobileSearchInput').addEventListener('input', (e) => handleSearch(e.target.value));
-      document.getElementById('clearSearchBtn').addEventListener('click', () => {
-        document.getElementById('searchInput').value = '';
-        document.getElementById('mobileSearchInput').value = '';
-        handleSearch('');
-      });
-
-      document.getElementById('closeInspectorBtn').addEventListener('click', () => { state.selectedId = null; renderAll(); });
-      document.getElementById('inspToggleBranchBtn').addEventListener('click', () => { if (state.selectedId) toggleCollapse(state.selectedId); });
-      document.querySelectorAll('.quick-add-btn').forEach(btn => { btn.addEventListener('click', () => openAddModal(btn.getAttribute('data-quick-add'), 'direct')); });
-
-      document.getElementById('viewerSuggestAddBtn').addEventListener('click', () => openAddModal('child', 'suggest'));
-      document.getElementById('viewerSuggestRenameForm').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const p = getPerson(state.selectedId);
-        const newName = document.getElementById('viewerSuggestNameInput').value.trim();
-        if (!state.currentUser || !p || !newName || newName === p.name) return;
-        try {
-          await setDoc(doc(db, 'suggestions', uid('sug')), {
-            type: 'rename', anchorId: p.id, name: newName, author: state.currentUser.name, authorUid: state.currentUser.uid, createdAt: Date.now()
-          });
-          showToast('Rename suggestion sent to Admin!', 'success');
-        } catch (err) { showToast(friendlyAuthError(err), 'error'); }
-      });
-
-      document.getElementById('editPersonForm').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        if (getRole() !== 'admin') return;
-        const p = getPerson(state.selectedId);
-        const name = document.getElementById('editName').value.trim();
-        if (!p || !name) return;
-        try { await updateDoc(doc(db, 'people', p.id), { name }); showToast('Name updated.', 'success'); }
-        catch (err) { showToast(friendlyAuthError(err), 'error'); }
-      });
-
-      document.getElementById('inspPhotoInput').addEventListener('change', async (e) => {
-        if (getRole() !== 'admin') return;
-        const file = e.target.files[0]; const p = getPerson(state.selectedId); e.target.value = '';
-        if (!file || !p) return;
-        try {
-          const dataUrl = await resizeImageToDataUrl(file);
-          await updateDoc(doc(db, 'people', p.id), { photo: dataUrl });
-          showToast('Photo uploaded!', 'success');
-        } catch (err) { showToast(friendlyAuthError(err), 'error'); }
-      });
-      document.getElementById('removePhotoBtn').addEventListener('click', async () => {
-        if (getRole() !== 'admin') return;
-        const p = getPerson(state.selectedId); if (!p) return;
-        try { await updateDoc(doc(db, 'people', p.id), { photo: null }); showToast('Photo removed.'); }
-        catch (err) { showToast(friendlyAuthError(err), 'error'); }
-      });
-
-      document.getElementById('viewerPhotoInput').addEventListener('change', async (e) => {
-        const file = e.target.files[0]; const p = getPerson(state.selectedId); e.target.value = '';
-        if (!file || !p || !state.currentUser) return;
-        try {
-          const dataUrl = await resizeImageToDataUrl(file);
-          await setDoc(doc(db, 'suggestions', uid('sug')), {
-            type: 'photo', anchorId: p.id, photo: dataUrl, author: state.currentUser.name, authorUid: state.currentUser.uid, createdAt: Date.now()
-          });
-          showToast('Photo suggestion sent to Admin!', 'success');
-        } catch (err) { showToast(friendlyAuthError(err), 'error'); }
-      });
-
-      document.getElementById('addPhotoInput').addEventListener('change', async (e) => {
-        const file = e.target.files[0]; if (!file) return;
-        try {
-          pendingAddPhoto = await resizeImageToDataUrl(file);
-          document.getElementById('addPhotoPreview').innerHTML = `<img src="${pendingAddPhoto}" alt="" class="w-full h-full object-cover" />`;
-          document.getElementById('clearAddPhotoBtn').classList.remove('hidden');
-        } catch (err) { showToast(err.message || 'Could not read image.', 'error'); }
-      });
-      document.getElementById('clearAddPhotoBtn').addEventListener('click', () => {
-        pendingAddPhoto = null;
-        document.getElementById('addPhotoInput').value = '';
-        document.getElementById('addPhotoPreview').innerHTML = '<i data-lucide="user" class="w-4 h-4"></i>';
-        document.getElementById('clearAddPhotoBtn').classList.add('hidden');
-        if (window.lucide) lucide.createIcons();
-      });
-
-      document.getElementById('deletePersonBtn').addEventListener('click', () => {
-        if (getRole() !== 'admin') return;
-        const p = getPerson(state.selectedId); if (!p) return;
-        openConfirm(`Remove ${p.name}?`, 'This name will be removed for everyone in the shared tree.', () => {
-          deletePersonCloud(p.id).catch(err => showToast(friendlyAuthError(err), 'error'));
-        });
-      });
-
-      document.getElementById('addNoteForm').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const p = getPerson(state.selectedId);
-        const text = document.getElementById('newNoteInput').value.trim();
-        if (!state.currentUser || !p || !text) return;
-        try {
-          await updateDoc(doc(db, 'people', p.id), { notes: arrayUnion({ text, author: state.currentUser.name, ts: Date.now() }) });
-          document.getElementById('newNoteInput').value = '';
-          showToast('Note posted.', 'success');
-        } catch (err) { showToast(friendlyAuthError(err), 'error'); }
-      });
-
-      document.getElementById('closeAddModalBtn').addEventListener('click', closeAddModal);
-      document.getElementById('cancelAddModalBtn').addEventListener('click', closeAddModal);
-      document.getElementById('addModal').addEventListener('click', (e) => { if (e.target.id === 'addModal') closeAddModal(); });
-
-      document.getElementById('addPersonForm').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const name = document.getElementById('addNameInput').value.trim();
-        const placement = document.getElementById('addPlacementSelect').value;
-        if (!name || !pendingAddAnchorId) return;
-        try {
-          if (addModalMode === 'suggest') {
-            await setDoc(doc(db, 'suggestions', uid('sug')), {
-              type: 'add', anchorId: pendingAddAnchorId, placement, name, photo: pendingAddPhoto, author: state.currentUser.name, authorUid: state.currentUser.uid, createdAt: Date.now()
-            });
-            closeAddModal();
-            showToast('Suggestion sent to Admin!', 'success');
-          } else if (pendingAddAnchorId === '__ROOT__') {
-            await addRootPerson(name, pendingAddPhoto);
-            closeAddModal();
-            setTimeout(fitView, 120);
-            showToast(`Added ${name}!`, 'success');
-          } else {
-            const created = await addNodeRelative(pendingAddAnchorId, placement, name, pendingAddPhoto);
-            closeAddModal();
-            if (created) { state.selectedId = created.id; setTimeout(fitView, 120); showToast(`Added ${created.name}!`, 'success'); }
-          }
-        } catch (err) { showToast(friendlyAuthError(err), 'error'); }
-      });
-
-      document.getElementById('confirmCancelBtn').addEventListener('click', closeConfirm);
-      document.getElementById('confirmOkBtn').addEventListener('click', () => { const fn = confirmCallback; closeConfirm(); if (fn) fn(); });
-      document.getElementById('confirmModal').addEventListener('click', (e) => { if (e.target.id === 'confirmModal') closeConfirm(); });
-
-      function zoomAroundCenter(delta) {
-        const rect = vp.getBoundingClientRect();
-        const cx = rect.width / 2, cy = rect.height / 2, prev = state.zoom;
-        const next = Math.max(0.2, Math.min(2.5, prev + delta));
-        state.panX = cx - ((cx - state.panX) / prev) * next;
-        state.panY = cy - ((cy - state.panY) / prev) * next;
-        state.zoom = next;
-        applyTransform();
-      }
-      document.getElementById('zoomInBtn').addEventListener('click', () => zoomAroundCenter(0.2));
-      document.getElementById('zoomOutBtn').addEventListener('click', () => zoomAroundCenter(-0.2));
-      document.getElementById('fitViewBtn').addEventListener('click', fitView);
-
-      const vp = document.getElementById('treeViewport');
-      const activePointers = new Map();
-      let isPanning = false, startX = 0, startY = 0, startPanX = 0, startPanY = 0;
-      let pinchStartDist = 0, pinchStartZoom = 1, pinchStartMidX = 0, pinchStartMidY = 0, pinchStartPanX = 0, pinchStartPanY = 0;
-
-      function getPinchInfo() {
-        const pts = Array.from(activePointers.values());
-        if (pts.length < 2) return null;
-        const dx = pts[1].x - pts[0].x;
-        const dy = pts[1].y - pts[0].y;
-        return {
-          dist: Math.hypot(dx, dy) || 1,
-          midX: (pts[0].x + pts[1].x) / 2,
-          midY: (pts[0].y + pts[1].y) / 2
-        };
-      }
-
+      // --- DESKTOP MOUSE PAN (touch handled separately below for Android reliability) ---
+      let isMousePanning = false, mStartX = 0, mStartY = 0, mStartPanX = 0, mStartPanY = 0;
       vp.addEventListener('pointerdown', (e) => {
+        if (e.pointerType !== 'mouse') return;
         if (e.target.closest('.person-card') || e.target.closest('#canvasControls') || e.target.closest('#emptyTreeOverlay')) return;
-        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        isMousePanning = true;
+        vp.classList.add('is-panning');
+        mStartX = e.clientX; mStartY = e.clientY;
+        mStartPanX = state.panX; mStartPanY = state.panY;
         try { vp.setPointerCapture(e.pointerId); } catch (_) {}
-
-        if (activePointers.size === 1) {
-          isPanning = true;
-          vp.classList.add('is-panning');
-          startX = e.clientX;
-          startY = e.clientY;
-          startPanX = state.panX;
-          startPanY = state.panY;
-        } else if (activePointers.size === 2) {
-          isPanning = false;
-          vp.classList.remove('is-panning');
-          const info = getPinchInfo();
-          if (info) {
-            pinchStartDist = info.dist;
-            pinchStartZoom = state.zoom;
-            pinchStartMidX = info.midX;
-            pinchStartMidY = info.midY;
-            pinchStartPanX = state.panX;
-            pinchStartPanY = state.panY;
-          }
-        }
       });
-
       vp.addEventListener('pointermove', (e) => {
-        if (!activePointers.has(e.pointerId)) return;
-        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (e.pointerType !== 'mouse' || !isMousePanning) return;
+        state.panX = mStartPanX + (e.clientX - mStartX);
+        state.panY = mStartPanY + (e.clientY - mStartY);
+        applyTransform();
+      });
+      const endMousePan = (e) => {
+        if (e.pointerType !== 'mouse') return;
+        isMousePanning = false;
+        vp.classList.remove('is-panning');
+      };
+      vp.addEventListener('pointerup', endMousePan);
+      vp.addEventListener('pointercancel', endMousePan);
 
-        if (activePointers.size >= 2) {
-          const info = getPinchInfo();
-          if (!info || !pinchStartDist) return;
+      // --- ANDROID / MOBILE TOUCH: 1-finger pan, 2-finger pinch-zoom (works even over cards!), double-tap zoom ---
+      let touchMode = 'none'; // 'none' | 'pan' | 'pinch'
+      let tStartX = 0, tStartY = 0, tStartPanX = 0, tStartPanY = 0;
+      let pinchStartDist = 0, pinchStartZoom = 1, pinchStartMidX = 0, pinchStartMidY = 0;
+      let pinchStartPanX = 0, pinchStartPanY = 0;
+      let lastTapTime = 0;
+
+      function touchDist(t0, t1) {
+        return Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY) || 1;
+      }
+      function touchMid(t0, t1) {
+        return { x: (t0.clientX + t1.clientX) / 2, y: (t0.clientY + t1.clientY) / 2 };
+      }
+
+      vp.addEventListener('touchstart', (e) => {
+        if (e.target.closest('#canvasControls') || e.target.closest('#emptyTreeOverlay')) return;
+
+        if (e.touches.length >= 2) {
+          // ALWAYS allow 2-finger pinch-to-zoom even if fingers start on person cards!
+          e.preventDefault();
+          touchMode = 'pinch';
+          const t0 = e.touches[0], t1 = e.touches[1];
+          const mid = touchMid(t0, t1);
+          pinchStartDist = touchDist(t0, t1);
+          pinchStartZoom = state.zoom;
+          pinchStartMidX = mid.x;
+          pinchStartMidY = mid.y;
+          pinchStartPanX = state.panX;
+          pinchStartPanY = state.panY;
+        } else if (e.touches.length === 1) {
+          if (e.target.closest('.person-card')) {
+            touchMode = 'none'; // let normal card tap work
+            return;
+          }
+          touchMode = 'pan';
+          tStartX = e.touches[0].clientX;
+          tStartY = e.touches[0].clientY;
+          tStartPanX = state.panX;
+          tStartPanY = state.panY;
+        }
+      }, { passive: false });
+
+      vp.addEventListener('touchmove', (e) => {
+        if (touchMode === 'pinch' && e.touches.length >= 2) {
+          e.preventDefault();
+          const t0 = e.touches[0], t1 = e.touches[1];
+          const dist = touchDist(t0, t1);
+          const mid = touchMid(t0, t1);
           const rect = vp.getBoundingClientRect();
-          const scale = info.dist / pinchStartDist;
+
+          const scale = dist / pinchStartDist;
           const newZoom = Math.max(0.2, Math.min(2.5, pinchStartZoom * scale));
           const anchorX = pinchStartMidX - rect.left;
           const anchorY = pinchStartMidY - rect.top;
-          const curMidX = info.midX - rect.left;
-          const curMidY = info.midY - rect.top;
+          const curMidX = mid.x - rect.left;
+          const curMidY = mid.y - rect.top;
 
           state.panX = curMidX - ((anchorX - pinchStartPanX) / pinchStartZoom) * newZoom;
           state.panY = curMidY - ((anchorY - pinchStartPanY) / pinchStartZoom) * newZoom;
           state.zoom = newZoom;
           applyTransform();
-        } else if (isPanning) {
-          state.panX = startPanX + (e.clientX - startX);
-          state.panY = startPanY + (e.clientY - startY);
+        } else if (touchMode === 'pan' && e.touches.length === 1) {
+          e.preventDefault();
+          state.panX = tStartPanX + (e.touches[0].clientX - tStartX);
+          state.panY = tStartPanY + (e.touches[0].clientY - tStartY);
           applyTransform();
         }
-      });
+      }, { passive: false });
 
-      const endPan = (e) => {
-        activePointers.delete(e.pointerId);
-        if (activePointers.size === 1) {
-          const remaining = Array.from(activePointers.values())[0];
-          isPanning = true;
-          vp.classList.add('is-panning');
-          startX = remaining.x;
-          startY = remaining.y;
-          startPanX = state.panX;
-          startPanY = state.panY;
-        } else if (activePointers.size === 0) {
-          isPanning = false;
-          vp.classList.remove('is-panning');
-        }
-      };
-      vp.addEventListener('pointerup', endPan);
-      vp.addEventListener('pointercancel', endPan);
-
-      // Double-tap / double-click zoom support
-      let lastTapTime = 0;
       vp.addEventListener('touchend', (e) => {
-        if (e.target.closest('.person-card') || e.target.closest('#canvasControls') || e.touches.length > 0) return;
-        const now = Date.now();
-        if (now - lastTapTime < 280) {
-          const t = e.changedTouches[0];
-          const rect = vp.getBoundingClientRect();
-          const mx = t.clientX - rect.left, my = t.clientY - rect.top;
-          const prev = state.zoom;
-          const targetZoom = state.zoom < 1.0 ? 1.2 : 0.7;
-          state.panX = mx - ((mx - state.panX) / prev) * targetZoom;
-          state.panY = my - ((my - state.panY) / prev) * targetZoom;
-          state.zoom = targetZoom;
-          applyTransform();
+        if (e.touches.length === 1 && touchMode === 'pinch') {
+          // Smoothly continue panning with the remaining finger
+          touchMode = 'pan';
+          tStartX = e.touches[0].clientX;
+          tStartY = e.touches[0].clientY;
+          tStartPanX = state.panX;
+          tStartPanY = state.panY;
+          return;
         }
-        lastTapTime = now;
+        if (e.touches.length === 0) {
+          if (touchMode === 'pan' && !e.target.closest('.person-card') && !e.target.closest('#canvasControls')) {
+            const moved = Math.hypot(
+              (e.changedTouches[0]?.clientX || tStartX) - tStartX,
+              (e.changedTouches[0]?.clientY || tStartY) - tStartY
+            );
+            if (moved < 10) {
+              const now = Date.now();
+              if (now - lastTapTime < 280) {
+                const t = e.changedTouches[0];
+                const rect = vp.getBoundingClientRect();
+                const mx = t.clientX - rect.left, my = t.clientY - rect.top;
+                const prev = state.zoom;
+                const targetZoom = state.zoom < 1.0 ? 1.2 : 0.7;
+                state.panX = mx - ((mx - state.panX) / prev) * targetZoom;
+                state.panY = my - ((my - state.panY) / prev) * targetZoom;
+                state.zoom = targetZoom;
+                applyTransform();
+              }
+              lastTapTime = now;
+            }
+          }
+          touchMode = 'none';
+        }
       }, { passive: true });
+
+      vp.addEventListener('touchcancel', () => {
+        touchMode = 'none';
+      }, { passive: true });
+
       vp.addEventListener('wheel', (e) => {
         e.preventDefault();
         const rect = vp.getBoundingClientRect();
         const mx = e.clientX - rect.left, my = e.clientY - rect.top, prev = state.zoom;
-        state.zoom = Math.max(0.2, Math.min(2.0, state.zoom * (e.deltaY < 0 ? 1.1 : 0.91)));
+        state.zoom = Math.max(0.2, Math.min(2.5, state.zoom * (e.deltaY < 0 ? 1.1 : 0.91)));
         state.panX = mx - ((mx - state.panX) / prev) * state.zoom;
         state.panY = my - ((my - state.panY) / prev) * state.zoom;
         applyTransform();
