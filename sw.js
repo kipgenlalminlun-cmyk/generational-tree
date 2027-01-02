@@ -1,4 +1,4 @@
-const CACHE_NAME = 'generation-tree-v4';
+const CACHE_NAME = 'generation-tree-v5';
 const APP_ASSETS = [
   './',
   './index.html',
@@ -9,7 +9,6 @@ const APP_ASSETS = [
   './screenshot-mobile.png'
 ];
 
-// 1. Offline asset caching
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_ASSETS))
@@ -28,8 +27,11 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  const reqUrl = new URL(event.request.url);
+  const isSameOrigin = reqUrl.origin === self.location.origin;
+  const fetchReq = isSameOrigin ? new Request(event.request, { cache: 'no-store' }) : event.request;
   event.respondWith(
-    fetch(event.request)
+    fetch(fetchReq)
       .then((response) => {
         if (response && response.status === 200) {
           const clone = response.clone();
@@ -43,33 +45,26 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
-// 2. Background Sync (resilience on poor connections)
 self.addEventListener('sync', (event) => {
-  if (event.tag === 'sync-tree-updates') {
-    event.waitUntil(Promise.resolve());
-  }
+  if (event.tag === 'sync-tree-updates') event.waitUntil(Promise.resolve());
 });
 
-// 3. Periodic Background Sync (refresh cached shell)
 self.addEventListener('periodicsync', (event) => {
   if (event.tag === 'refresh-tree-cache') {
-    event.waitUntil(
-      caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_ASSETS))
-    );
+    event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_ASSETS)));
   }
 });
 
-// 4. Push Notifications
 self.addEventListener('push', (event) => {
   const data = event.data ? event.data.json() : {};
-  const title = data.title || 'Generation Tree';
-  const options = {
-    body: data.body || 'Your family tree has a new update.',
-    icon: './icon-192.png',
-    badge: './icon-192.png',
-    data: { url: data.url || './index.html' }
-  };
-  event.waitUntil(self.registration.showNotification(title, options));
+  event.waitUntil(
+    self.registration.showNotification(data.title || 'Generation Tree', {
+      body: data.body || 'Your family tree has a new update.',
+      icon: './icon-192.png',
+      badge: './icon-192.png',
+      data: { url: data.url || './index.html' }
+    })
+  );
 });
 
 self.addEventListener('notificationclick', (event) => {

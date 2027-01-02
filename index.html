@@ -228,7 +228,7 @@
 
     <!-- Tree Canvas View -->
     <div id="treeViewport" class="tree-viewport canvas-bg flex-1 relative overflow-hidden">
-      <div id="treeWorld" style="position:absolute; top:0; left:0; transform-origin:0 0;">
+      <div id="treeWorld" style="position:absolute; top:0; left:0; transform-origin:0 0; will-change:transform;">
         <div id="genLabelsLayer" style="position:absolute; top:0; left:0; pointer-events:none;"></div>
         <svg id="treeSvg" style="position:absolute; top:0; left:0; overflow:visible; pointer-events:none;"></svg>
         <div id="treeNodesLayer" style="position:absolute; top:0; left:0;"></div>
@@ -281,7 +281,7 @@
         <span id="roleDot" class="w-2 h-2 rounded-full bg-stone-400"></span>
         <span id="roleStatusText">Guest · View Only</span>
         <span class="text-stone-300">|</span>
-        <span id="cloudSyncLabel" class="text-[10.5px] text-emerald-700">Live Sync</span>
+        <span id="cloudSyncLabel" class="text-[10.5px] text-emerald-700">Live Sync · v5</span>
       </div>
     </div>
 
@@ -1620,6 +1620,20 @@
       }, { passive: false });
 
       vp.addEventListener('touchmove', (e) => {
+        if (e.touches.length >= 2 && touchMode !== 'pinch') {
+          if (e.target.closest('#canvasControls') || e.target.closest('#emptyTreeOverlay')) return;
+          e.preventDefault();
+          touchMode = 'pinch';
+          const t0 = e.touches[0], t1 = e.touches[1];
+          const mid = touchMid(t0, t1);
+          pinchStartDist = touchDist(t0, t1);
+          pinchStartZoom = state.zoom;
+          pinchStartMidX = mid.x;
+          pinchStartMidY = mid.y;
+          pinchStartPanX = state.panX;
+          pinchStartPanY = state.panY;
+          return;
+        }
         if (touchMode === 'pinch' && e.touches.length >= 2) {
           e.preventDefault();
           const t0 = e.touches[0], t1 = e.touches[1];
