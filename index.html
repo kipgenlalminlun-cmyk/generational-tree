@@ -1919,27 +1919,125 @@
       document.getElementById('confirmOkBtn').addEventListener('click', () => { const fn = confirmCallback; closeConfirm(); if (fn) fn(); });
       document.getElementById('confirmModal').addEventListener('click', (e) => { if (e.target.id === 'confirmModal') closeConfirm(); });
 
-      document.getElementById('zoomInBtn').addEventListener('click', () => { state.zoom = Math.min(2, state.zoom + 0.15); applyTransform(); });
-      document.getElementById('zoomOutBtn').addEventListener('click', () => { state.zoom = Math.max(0.2, state.zoom - 0.15); applyTransform(); });
+      function zoomAroundCenter(delta) {
+        const rect = vp.getBoundingClientRect();
+        const cx = rect.width / 2, cy = rect.height / 2, prev = state.zoom;
+        const next = Math.max(0.2, Math.min(2.5, prev + delta));
+        state.panX = cx - ((cx - state.panX) / prev) * next;
+        state.panY = cy - ((cy - state.panY) / prev) * next;
+        state.zoom = next;
+        applyTransform();
+      }
+      document.getElementById('zoomInBtn').addEventListener('click', () => zoomAroundCenter(0.2));
+      document.getElementById('zoomOutBtn').addEventListener('click', () => zoomAroundCenter(-0.2));
       document.getElementById('fitViewBtn').addEventListener('click', fitView);
 
       const vp = document.getElementById('treeViewport');
+      const activePointers = new Map();
       let isPanning = false, startX = 0, startY = 0, startPanX = 0, startPanY = 0;
+      let pinchStartDist = 0, pinchStartZoom = 1, pinchStartMidX = 0, pinchStartMidY = 0, pinchStartPanX = 0, pinchStartPanY = 0;
+
+      function getPinchInfo() {
+        const pts = Array.from(activePointers.values());
+        if (pts.length < 2) return null;
+        const dx = pts[1].x - pts[0].x;
+        const dy = pts[1].y - pts[0].y;
+        return {
+          dist: Math.hypot(dx, dy) || 1,
+          midX: (pts[0].x + pts[1].x) / 2,
+          midY: (pts[0].y + pts[1].y) / 2
+        };
+      }
+
       vp.addEventListener('pointerdown', (e) => {
-        if (e.target.closest('.person-card') || e.target.closest('#canvasControls')) return;
-        isPanning = true; vp.classList.add('is-panning');
-        startX = e.clientX; startY = e.clientY; startPanX = state.panX; startPanY = state.panY;
-        vp.setPointerCapture(e.pointerId);
+        if (e.target.closest('.person-card') || e.target.closest('#canvasControls') || e.target.closest('#emptyTreeOverlay')) return;
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        try { vp.setPointerCapture(e.pointerId); } catch (_) {}
+
+        if (activePointers.size === 1) {
+          isPanning = true;
+          vp.classList.add('is-panning');
+          startX = e.clientX;
+          startY = e.clientY;
+          startPanX = state.panX;
+          startPanY = state.panY;
+        } else if (activePointers.size === 2) {
+          isPanning = false;
+          vp.classList.remove('is-panning');
+          const info = getPinchInfo();
+          if (info) {
+            pinchStartDist = info.dist;
+            pinchStartZoom = state.zoom;
+            pinchStartMidX = info.midX;
+            pinchStartMidY = info.midY;
+            pinchStartPanX = state.panX;
+            pinchStartPanY = state.panY;
+          }
+        }
       });
+
       vp.addEventListener('pointermove', (e) => {
-        if (!isPanning) return;
-        state.panX = startPanX + (e.clientX - startX);
-        state.panY = startPanY + (e.clientY - startY);
-        applyTransform();
+        if (!activePointers.has(e.pointerId)) return;
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (activePointers.size >= 2) {
+          const info = getPinchInfo();
+          if (!info || !pinchStartDist) return;
+          const rect = vp.getBoundingClientRect();
+          const scale = info.dist / pinchStartDist;
+          const newZoom = Math.max(0.2, Math.min(2.5, pinchStartZoom * scale));
+          const anchorX = pinchStartMidX - rect.left;
+          const anchorY = pinchStartMidY - rect.top;
+          const curMidX = info.midX - rect.left;
+          const curMidY = info.midY - rect.top;
+
+          state.panX = curMidX - ((anchorX - pinchStartPanX) / pinchStartZoom) * newZoom;
+          state.panY = curMidY - ((anchorY - pinchStartPanY) / pinchStartZoom) * newZoom;
+          state.zoom = newZoom;
+          applyTransform();
+        } else if (isPanning) {
+          state.panX = startPanX + (e.clientX - startX);
+          state.panY = startPanY + (e.clientY - startY);
+          applyTransform();
+        }
       });
-      const endPan = () => { isPanning = false; vp.classList.remove('is-panning'); };
+
+      const endPan = (e) => {
+        activePointers.delete(e.pointerId);
+        if (activePointers.size === 1) {
+          const remaining = Array.from(activePointers.values())[0];
+          isPanning = true;
+          vp.classList.add('is-panning');
+          startX = remaining.x;
+          startY = remaining.y;
+          startPanX = state.panX;
+          startPanY = state.panY;
+        } else if (activePointers.size === 0) {
+          isPanning = false;
+          vp.classList.remove('is-panning');
+        }
+      };
       vp.addEventListener('pointerup', endPan);
       vp.addEventListener('pointercancel', endPan);
+
+      // Double-tap / double-click zoom support
+      let lastTapTime = 0;
+      vp.addEventListener('touchend', (e) => {
+        if (e.target.closest('.person-card') || e.target.closest('#canvasControls') || e.touches.length > 0) return;
+        const now = Date.now();
+        if (now - lastTapTime < 280) {
+          const t = e.changedTouches[0];
+          const rect = vp.getBoundingClientRect();
+          const mx = t.clientX - rect.left, my = t.clientY - rect.top;
+          const prev = state.zoom;
+          const targetZoom = state.zoom < 1.0 ? 1.2 : 0.7;
+          state.panX = mx - ((mx - state.panX) / prev) * targetZoom;
+          state.panY = my - ((my - state.panY) / prev) * targetZoom;
+          state.zoom = targetZoom;
+          applyTransform();
+        }
+        lastTapTime = now;
+      }, { passive: true });
       vp.addEventListener('wheel', (e) => {
         e.preventDefault();
         const rect = vp.getBoundingClientRect();
